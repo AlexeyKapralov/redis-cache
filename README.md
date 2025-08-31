@@ -1,98 +1,115 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+Utilizing Keyv for Caching in NestJS: A Step-by-Step Guide
+Table of Contents
+1. Setting Up the Project
+2. Installing Keyv and its Dependencies
+3. Integrating Keyv with NestJS
+4. Creating a Caching Service with Keyv
+5. Implementing Caching in a Sample Controller
+   Caching is an essential technique to enhance the performance of your application by storing frequently used data temporarily so that it can be quickly retrieved later. In this blog post, we'll explore how to use Keyv, a simple yet powerful key-value store for Node.js, to implement caching in a NestJS application. We will cover the basics of setting up Keyv with NestJS and demonstrate some examples of how to cache data effectively.
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
-
-## Description
-
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
-
-## Project setup
-
-```bash
-$ yarn install
+1. Setting Up the Project
+   First, let's create a new NestJS project using the Nest CLI:
+```
+$ npm i -g @nestjs/cli
+$ nest new nestjs-keyv-cache
+$ cd nestjs-keyv-cache
 ```
 
-## Compile and run the project
+2. Installing Keyv and its Dependencies
+   To begin, install Keyv and a storage adapter of your choice. In this example, we'll use Redis:
 
-```bash
-# development
-$ yarn run start
+```$ npm install cacheable @keyv/redis --save```
+3. Integrating Keyv with NestJS
+   Create a new module named 'CacheModule' to manage the Keyv integration:
 
-# watch mode
-$ yarn run start:dev
+```$ nest generate module cache```
 
-# production mode
-$ yarn run start:prod
+Then, update the cache.module.ts file to import and configure Keyv:
+
+```import { Module } from '@nestjs/common';
+import { Cacheable } from 'cacheable';
+import { createKeyv } from '@keyv/redis';
+
+@Module({
+providers: [
+{
+provide: 'CACHE_INSTANCE',
+useFactory: () => {
+const secondary = createKeyv('redis://user:pass@localhost:6379');
+return new Cacheable({ secondary, ttl: '4h' });
+},
+},
+],
+exports: ['CACHE_INSTANCE'],
+})
+export class CacheModule {}
+```
+```Don't forget to import the CacheModule in app.module.ts:
+
+import { Module } from '@nestjs/common';
+import { CacheModule } from './cache/cache.module';
+
+@Module({
+imports: [CacheModule],
+})
+export class AppModule {}
+```
+4. Creating a Caching Service with Keyv
+   Now, create a service to manage caching using Keyv:
+
+```$ nest generate service cache
+Update the cache.service.ts file with caching methods:
 ```
 
-## Run tests
+```import { Inject, Injectable } from '@nestjs/common';
 
-```bash
-# unit tests
-$ yarn run test
+@Injectable()
+export class CacheService {
+constructor(@Inject('CACHE_INSTANCE') private readonly cache: Cacheable) {}
 
-# e2e tests
-$ yarn run test:e2e
+async get(key: string): Promise {
+return await this.cache.get(key);
+}
 
-# test coverage
-$ yarn run test:cov
+async set(key: string, value: T, ttl?: number | string): Promise<void> {
+await this.cache.set(key, value, ttl);
+}
+
+async delete(key: string): Promise<void> {
+await this.cache.delete(key);
+}
+}
 ```
+5. Implementing Caching in a Sample Controller
+   Create a sample controller to demonstrate caching usage:
 
-## Deployment
+```$ nest generate controller sample```
+Update the sample.controller.ts file to use the caching service:
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
+```import { Controller, Get } from '@nestjs/common';
+import { CacheService } from '../cache/cache.service';
 
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+@Controller('sample')
+export class SampleController {
+constructor(private readonly cacheService: CacheService) {}
 
-```bash
-$ yarn install -g mau
-$ mau deploy
+@Get()
+async getData() {
+const cacheKey = 'sample-data';
+let data = await this.cacheService.get(cacheKey);
+
+    if (!data) {
+      // Simulate fetching data from an external API
+      data = 'Sample data from external API';
+      await this.cacheService.set(cacheKey, data, '1m'); // Cache for 1 minute
+    }
+
+    return {
+      data,
+      source: data === 'Sample data from external API' ? 'API' : 'Cache',
+    };
+}
+}
 ```
-
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
-
-## Resources
-
-Check out a few resources that may come in handy when working with NestJS:
-
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
-
-## Support
-
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
-
-## Stay in touch
-
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
-
-## License
-
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+This SampleController demonstrates how to use the CacheService to cache and retrieve data. When a request is made to the /sample endpoint, the getData() method first checks if the data is available in the cache. If the data is not cached, it simulates fetching data from an external API, caches the data for 1 minute, and then returns the data along with its source (either "API" or "Cache").
